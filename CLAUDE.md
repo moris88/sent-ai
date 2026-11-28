@@ -11,14 +11,16 @@ SentAI is an AI email-writing assistant (React 19 + TypeScript + Tailwind 4 + Vi
 - `pnpm dev` — reads `.env` and runs `scripts/start.js`, which launches `dev:web` (Vite on :3000) or `dev:electron` depending on `VITE_APP` (`web` | `desktop`).
 - `pnpm dev:web` / `pnpm dev:electron` — run a target directly.
 - `pnpm lint` — Biome check on `./src` (config in `biome.json`).
+- `pnpm review` — esegue `pnpm lint`, `pnpm build`, `pnpm audit --audit-level high` e `pnpm test:coverage`, poi fa la review del diff con Claude; risultati e review sono scritti in `REVIEW.MD` nella root (exit code 1 se un controllo fallisce; `--skip-checks` li salta) (`scripts/review.js`, chiamata diretta all'API con `fetch`, senza SDK). Richiede `ANTHROPIC_API_KEY` in `.env`. Attenzione: il contenuto del diff viene inviato ad Anthropic; `.env*`, lockfile, artefatti di build e `REVIEW.MD` sono esclusi, ma controlla di non avere segreti in altri file modificati. Senza opzioni usa le modifiche non committate; `--staged` solo lo staging, `--base <ref>` il branch rispetto a `<ref>`, `--model <id>` per cambiare modello (o `ANTHROPIC_REVIEW_MODEL`).
+- `pnpm test` / `pnpm test:coverage` — Vitest (jsdom) on `tests/`; coverage thresholds are 80% on `src/`.
 - `pnpm build` — `tsc -b` + Vite web build.
 - `pnpm build:electron` — cleans `dist/` and `out/`, builds with electron-vite, packages Windows (zip) and Linux (AppImage/deb) into `dist/`.
 
-There is no test suite. CI (`.github/workflows/ci.yml`) runs lint, `build`, and `build:electron` on PRs, so make sure all three pass.
+CI (`.github/workflows/ci.yml`) runs lint, tests with coverage, `build`, and `build:electron` on PRs, so make sure all of them pass. `.github/workflows/review.yml` posts the Claude review of the diff (`scripts/review.js --skip-checks --base`) as a comment when a PR is opened; it needs the `ANTHROPIC_API_KEY` repository secret and is skipped for fork PRs.
 
 ## Environment
 
-`.env` needs `VITE_APP` (`web`/`desktop`), which only picks the target for `pnpm dev`. Each build config hard-codes `import.meta.env.VITE_APP` through `define` (`electron.vite.config.ts` → `desktop`, `vite.config.ts` → `web`), so `.env` can never produce a desktop build with web behavior. `.env` also needs `VITE_ENV` (`development` enables dev behavior in `electron/main.ts`). API keys are not in `.env`: users enter them in the in-app settings, and they are kept in client storage.
+`.env` needs `VITE_APP` (`web`/`desktop`), which only picks the target for `pnpm dev`. Each build config hard-codes `import.meta.env.VITE_APP` through `define` (`electron.vite.config.ts` → `desktop`, `vite.config.ts` → `web`), so `.env` can never produce a desktop build with web behavior. `.env` also needs `VITE_ENV` (`development` enables dev behavior in `electron/main.ts`). API keys of the app are not in `.env`: users enter them in the in-app settings, and they are kept in client storage. The only exception is `ANTHROPIC_API_KEY`, used by the developer script `pnpm review` and never bundled in the app.
 
 ## Architecture
 

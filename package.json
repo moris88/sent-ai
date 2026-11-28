@@ -37,6 +37,7 @@
   },
   "scripts": {
     "lint": "biome check",
+    "review": "node --env-file=.env scripts/review.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "dev": "node --env-file=.env scripts/start.js",

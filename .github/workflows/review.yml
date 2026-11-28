@@ -1,0 +1,45 @@
+name: AI Review
+
+# Alla creazione di una pull request fa la review del diff con Claude e la pubblica come commento.
+# Richiede il secret ANTHROPIC_API_KEY (Settings → Secrets and variables → Actions).
+on:
+  pull_request:
+    types: [opened]
+permissions: {}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    # Le PR da fork non hanno accesso ai secret e il token è in sola lettura: niente review.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Verifica del secret
+        if: env.ANTHROPIC_API_KEY == ''
+        run: 'echo "::warning::Secret ANTHROPIC_API_KEY non configurato, review saltata."'
+      - uses: actions/checkout@v6
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          # Serve la storia completa per calcolare il diff rispetto al branch di destinazione.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          node-version: "24"
+      # Lint, build, audit e test sono già eseguiti dal workflow CI: qui solo la review del diff.
+      # Lo script usa solo moduli di Node e fetch, quindi non serve installare le dipendenze.
+      - name: Review del diff
+        if: env.ANTHROPIC_API_KEY != ''
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/review.js --skip-checks --base "origin/$BASE_REF"
+      - name: Commento sulla pull request
+        if: env.ANTHROPIC_API_KEY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --body-file REVIEW.MD
