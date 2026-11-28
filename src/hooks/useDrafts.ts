@@ -46,7 +46,7 @@ export const useDrafts = () => {
       language: 'it',
       structure: 'paragraphs',
       keywords: '',
-      generateSubject: false,
+      generateSubject: true,
       updatedAt: Date.now(),
     };
     setDrafts([newDraft, ...drafts]);

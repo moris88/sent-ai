@@ -107,7 +107,7 @@ export default function App() {
       tone: 'friendly',
       detail: 'balanced',
       keywords: '',
-      generateSubject: false,
+      generateSubject: true,
       updatedAt: Date.now(),
     };
 

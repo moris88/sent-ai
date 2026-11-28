@@ -37,7 +37,7 @@ export const useAppHooks = () => {
         language: 'it',
         structure: 'paragraphs',
         keywords: '',
-        generateSubject: false,
+        generateSubject: true,
         updatedAt: Date.now(),
       };
       setDrafts((prev) => [...prev, newDraft]);

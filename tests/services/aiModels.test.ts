@@ -149,3 +149,26 @@ describe('getModels per Gemini', () => {
     expect(consoleError).toHaveBeenCalled();
   });
 });
+
+describe('getModels con Anthropic', () => {
+  it('elenca i modelli con gli header corretti', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: [{ id: 'claude-a' }, { id: 'claude-b' }] })
+    );
+    expect(await getModels('anthropic', 'chiave')).toEqual(['claude-a', 'claude-b']);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('https://api.anthropic.com/v1/models?limit=1000');
+    const headers = init?.headers as Record<string, string>;
+    expect(headers['x-api-key']).toBe('chiave');
+  });
+
+  it('restituisce una lista vuota senza dati', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    expect(await getModels('anthropic', 'chiave')).toEqual([]);
+  });
+
+  it("propaga l'errore dell'API", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: { message: 'chiave errata' } }, 401));
+    await expect(getModels('anthropic', 'x')).rejects.toThrow('chiave errata');
+  });
+});

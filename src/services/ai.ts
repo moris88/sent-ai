@@ -1,12 +1,11 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import OpenAI from 'openai';
 import { LANGUAGES } from '../types';
 import { createPrivacySession, notifyRedactions, withPrivacy } from '../utils/redact';
+import { getProvider, type Provider } from './providers';
 
-export type Provider = 'gemini' | 'openai' | 'lmstudio';
+export type { Provider } from './providers';
 
-// Applicata solo ai provider che la supportano: i modelli di ragionamento OpenAI la rifiutano.
-const DEFAULT_TEMPERATURE = 1;
+// Questo file contiene solo la parte comune ai provider (prompt, privacy, risposte di ripiego):
+// le chiamate alle singole API stanno in `./providers/<nome>.ts`.
 
 // Il valore salvato è un id (es. "it"): i prompt ricevono il nome della lingua (es. "Italiano").
 const languageName = (id: string): string =>
@@ -16,91 +15,13 @@ const languageName = (id: string): string =>
 const MARKDOWN_OUTPUT_RULE =
   'Format the email as Markdown: use **bold** for emphasis where useful, "-" bullet lists and numbered lists when they help, and plain paragraphs otherwise. Do not wrap the output in a code block.';
 
-const getLmStudioBaseUrl = (baseUrl?: string) => {
-  let url = (
-    baseUrl ||
-    localStorage.getItem('sentai_lmstudio_url') ||
-    'http://localhost:1234/api/v1'
-  )
-    .trim()
-    .replace(/\/$/, '');
-
-  if (url.endsWith('/chat/completions')) {
-    url = url.slice(0, -'/chat/completions'.length);
-  } else if (url.endsWith('/chat')) {
-    url = url.slice(0, -'/chat'.length);
-  } else if (url.endsWith('/models')) {
-    url = url.slice(0, -'/models'.length);
-  }
-
-  url = url.replace(/\/$/, '');
-
-  if (url.endsWith('/v1') && !url.endsWith('/api/v1')) {
-    url = `${url.slice(0, -3)}/api/v1`;
-  } else if (!url.endsWith('/api/v1')) {
-    url = `${url}/api/v1`;
-  }
-
-  return url;
-};
-
-const getLmStudioContent = (data: any): string => {
-  if (Array.isArray(data?.output)) {
-    const msg = data.output.find((o: any) => o?.type === 'message') || data.output[0];
-    if (typeof msg?.content === 'string') return msg.content;
-    if (typeof msg === 'string') return msg;
-  }
-  if (typeof data?.output === 'string') return data.output;
-  if (data?.choices?.[0]?.message?.content) return data.choices[0].message.content;
-  if (typeof data?.content === 'string') return data.content;
-  if (typeof data?.response === 'string') return data.response;
-  return '';
-};
-
-const completeWithLmStudio = async (
-  model: string,
+const completePrompt = (
+  provider: Provider,
   apiKey: string,
+  model: string,
   prompt: string,
-  systemPrompt?: string,
-  lmStudioUrl?: string
-) => {
-  const baseUrl = getLmStudioBaseUrl(lmStudioUrl);
-  const myHeaders = new Headers();
-  myHeaders.append('Content-Type', 'application/json');
-  if (apiKey) {
-    myHeaders.append('Authorization', `Bearer ${apiKey}`);
-  }
-
-  const payload: Record<string, any> = {
-    model: model,
-    input: prompt,
-    temperature: DEFAULT_TEMPERATURE,
-  };
-
-  if (systemPrompt) {
-    payload.system_prompt = systemPrompt;
-  }
-
-  const raw = JSON.stringify(payload);
-
-  const requestOptions: RequestInit = {
-    method: 'POST',
-    headers: myHeaders,
-    body: raw,
-    redirect: 'follow',
-  };
-
-  const response = await fetch(`${baseUrl}/chat`, requestOptions);
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(
-      `LM Studio ha restituito l'errore ${response.status}${errText ? `: ${errText}` : '.'}`
-    );
-  }
-
-  const data = await response.json();
-  return getLmStudioContent(data).trim();
-};
+  systemPrompt?: string
+): Promise<string> => getProvider(provider).complete({ model, apiKey, prompt, systemPrompt });
 
 type RefineOptions = {
   persona: string;
@@ -138,63 +59,13 @@ const refineEmailImpl = async (options: RefineOptions): Promise<string> => {
   ${MARKDOWN_OUTPUT_RULE}
   Write ONLY the email text in ${languageName(opts.language)}.`;
 
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    const completion = await openai.chat.completions.create({
-      model: model,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    return completion.choices[0].message.content || '';
-  }
-
-  if (provider === 'lmstudio') {
-    return completeWithLmStudio(
-      model,
-      apiKey,
-      prompt,
-      'You are an AI assistant specialized in writing professional emails.'
-    );
-  }
-
-  // Default to Gemini
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const geminiModel = genAI.getGenerativeModel({
+  return completePrompt(
+    provider,
+    apiKey,
     model,
-    generationConfig: { temperature: DEFAULT_TEMPERATURE },
-  });
-  const result = await geminiModel.generateContent({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-  });
-  return result.response.text();
-};
-
-const completePrompt = async (
-  provider: Provider,
-  apiKey: string,
-  model: string,
-  prompt: string,
-  systemPrompt?: string
-): Promise<string> => {
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    const completion = await openai.chat.completions.create({
-      model,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    return completion.choices[0].message.content?.trim() || '';
-  }
-
-  if (provider === 'lmstudio') {
-    return (await completeWithLmStudio(model, apiKey, prompt, systemPrompt)).trim();
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const geminiModel = genAI.getGenerativeModel({
-    model,
-    generationConfig: { temperature: DEFAULT_TEMPERATURE },
-  });
-  const result = await geminiModel.generateContent(prompt);
-  return result.response.text().trim();
+    prompt,
+    'You are an AI assistant specialized in writing professional emails.'
+  );
 };
 
 type WriteEmailOptions = Omit<RefineOptions, 'draft'> & {
@@ -251,116 +122,20 @@ Answer the user's question directly in Italian. Do not write or rewrite an email
 <question>${question}</question>
 `;
 
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    const completion = await openai.chat.completions.create({
-      model,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    return completion.choices[0].message.content?.trim() || '';
-  }
-
-  if (provider === 'lmstudio') {
-    return completeWithLmStudio(
-      model,
-      apiKey,
-      prompt,
-      'You are an AI assistant answering questions about saved emails.'
-    );
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const geminiModel = genAI.getGenerativeModel({
+  return completePrompt(
+    provider,
+    apiKey,
     model,
-    generationConfig: { temperature: DEFAULT_TEMPERATURE },
-  });
-  const result = await geminiModel.generateContent({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-  });
-  return result.response.text().trim();
+    prompt,
+    'You are an AI assistant answering questions about saved emails.'
+  );
 };
 
-export async function getModels(
+export const getModels = (
   provider: Provider,
   apiKey: string,
   lmStudioUrl?: string
-): Promise<string[]> {
-  if (provider === 'lmstudio') {
-    return fetch(`${getLmStudioBaseUrl(lmStudioUrl)}/models`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(
-            data.error?.message || `LM Studio ha restituito l'errore ${response.status}.`
-          );
-        }
-        const modelList = data.data || data.models || data;
-        if (Array.isArray(modelList)) {
-          return modelList.map((m: any) =>
-            typeof m === 'string' ? m : m.id || m.name || m.model_instance_id || String(m)
-          );
-        }
-        return [];
-      })
-      .catch((error) => {
-        throw error instanceof Error ? error : new Error('Impossibile raggiungere LM Studio.');
-      });
-  }
-
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    // La lista OpenAI non indica le capacità: escludiamo per nome le famiglie non testuali.
-    const NON_CHAT_OPENAI_MODEL =
-      /embedding|whisper|tts|dall-e|moderation|transcribe|image|davinci|babbage|realtime/i;
-    return openai.models
-      .list()
-      .then((res) =>
-        res.data.map((model) => model.id).filter((id) => !NON_CHAT_OPENAI_MODEL.test(id))
-      );
-  }
-
-  let OriginalModels: any = {};
-  const nameOnlyList: string[] = [];
-  const realModelNames: string[] = [];
-
-  // gemini api
-  return await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`)
-    .then(async (response) => {
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data.error?.message || `Google Gemini ha restituito l'errore ${response.status}.`
-        );
-      }
-      return data;
-    })
-    .then((data) => {
-      OriginalModels = data;
-      // get the name only list
-
-      // Solo i modelli che generano testo: esclude embedding, audio e immagini.
-      OriginalModels.models.forEach(
-        (model: { name: string; supportedGenerationMethods?: string[] }) => {
-          if (model.supportedGenerationMethods?.includes('generateContent')) {
-            nameOnlyList.push(model.name);
-          }
-        }
-      );
-
-      // get the real model name
-
-      nameOnlyList.forEach((model) => {
-        const name = model.split('/')[1];
-        realModelNames.push(name);
-      });
-
-      return realModelNames;
-    })
-    .catch((error) => {
-      console.error(error);
-      throw error;
-    });
-}
+): Promise<string[]> => getProvider(provider).listModels(apiKey, { lmStudioUrl });
 
 const generateTitleImpl = async (
   context: string,
@@ -377,26 +152,7 @@ const generateTitleImpl = async (
   <draft>${draft || 'No draft provided.'}</draft>
   `;
 
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    const completion = await openai.chat.completions.create({
-      model: model,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    return completion.choices[0].message.content?.trim() || 'Nuova conversazione';
-  }
-
-  if (provider === 'lmstudio') {
-    return completeWithLmStudio(model, apiKey, prompt);
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const geminiModel = genAI.getGenerativeModel({
-    model,
-    generationConfig: { temperature: DEFAULT_TEMPERATURE },
-  });
-  const result = await geminiModel.generateContent(prompt);
-  return result.response.text().trim() || 'Nuova conversazione';
+  return (await completePrompt(provider, apiKey, model, prompt)) || 'Nuova conversazione';
 };
 
 type GenerateSubjectOptions = {
@@ -421,26 +177,7 @@ const generateSubjectImpl = async (options: GenerateSubjectOptions): Promise<str
   ${result ? `<refined_email>${result}</refined_email>` : ''}
   `;
 
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    const completion = await openai.chat.completions.create({
-      model: model,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    return completion.choices[0].message.content?.trim() || '';
-  }
-
-  if (provider === 'lmstudio') {
-    return completeWithLmStudio(model, apiKey, prompt);
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const geminiModel = genAI.getGenerativeModel({
-    model,
-    generationConfig: { temperature: DEFAULT_TEMPERATURE },
-  });
-  const result_ = await geminiModel.generateContent(prompt);
-  return result_.response.text().trim() || '';
+  return completePrompt(provider, apiKey, model, prompt);
 };
 
 type ReviseEmailOptions = {
@@ -464,35 +201,15 @@ const reviseEmailImpl = async (options: ReviseEmailOptions): Promise<string> => 
   <requested_changes>${instructions}</requested_changes>
   `;
 
-  if (provider === 'openai') {
-    const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
-    const completion = await openai.chat.completions.create({
-      model: model,
-      messages: [{ role: 'user', content: prompt }],
-    });
-    return completion.choices[0].message.content?.trim() || result;
-  }
-
-  if (provider === 'lmstudio') {
-    return (
-      (await completeWithLmStudio(
-        model,
-        apiKey,
-        prompt,
-        'You are an AI assistant specialized in editing professional emails.'
-      )) || result
-    );
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const geminiModel = genAI.getGenerativeModel({
-    model,
-    generationConfig: { temperature: DEFAULT_TEMPERATURE },
-  });
-  const result_ = await geminiModel.generateContent({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-  });
-  return result_.response.text().trim() || result;
+  return (
+    (await completePrompt(
+      provider,
+      apiKey,
+      model,
+      prompt,
+      'You are an AI assistant specialized in editing professional emails.'
+    )) || result
+  );
 };
 
 // Oscuramento dei dati personali e sensibili: i testi inviati al modello sono segnaposto, la risposta viene ripristinata.

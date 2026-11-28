@@ -36,7 +36,8 @@ export const SettingsModal = ({
   };
 
   React.useEffect(() => {
-    const isSupportedProvider = provider === 'gemini' || provider === 'openai';
+    const isSupportedProvider =
+      provider === 'gemini' || provider === 'openai' || provider === 'anthropic';
     if (!isOpen || provider === 'lmstudio' || !isSupportedProvider || !apiKey) {
       setAvailableModels([]);
       return;
@@ -116,6 +117,7 @@ export const SettingsModal = ({
               >
                 <option value="gemini">Google Gemini</option>
                 <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic (Claude)</option>
                 <option value="lmstudio">LM Studio (locale)</option>
               </select>
             </div>

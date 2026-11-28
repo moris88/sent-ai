@@ -33,6 +33,8 @@ const fetchMock = vi.fn<typeof fetch>();
 
 const openAiReply = (content: string | null) => ({ choices: [{ message: { content } }] });
 const geminiReply = (text: string) => ({ response: { text: () => text } });
+const anthropicReply = (text: string, status = 200) =>
+  new Response(JSON.stringify({ content: [{ type: 'text', text }] }), { status });
 const lmReply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const base = { apiKey: 'chiave', model: 'modello' };
@@ -136,6 +138,60 @@ describe('refineEmail', () => {
   });
 });
 
+describe('Anthropic', () => {
+  it('invia chiave, versione e prompt di sistema', async () => {
+    fetchMock.mockResolvedValueOnce(anthropicReply(' Claude '));
+    expect(await refineEmail({ ...refineBase, provider: 'anthropic' })).toBe('Claude');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.anthropic.com/v1/messages');
+    const headers = init?.headers as Record<string, string>;
+    expect(headers['x-api-key']).toBe('chiave');
+    expect(headers['anthropic-version']).toBeTruthy();
+    expect(headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    const body = sentBody();
+    expect(body.model).toBe('modello');
+    expect(body.max_tokens).toBeGreaterThan(0);
+    expect(body.system).toBeTruthy();
+  });
+
+  it('unisce solo i blocchi di testo', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          content: [{ type: 'thinking' }, { type: 'text', text: 'a' }, { type: 'text', text: 'b' }],
+        })
+      )
+    );
+    expect(await verifyModel('anthropic', 'k', 'm')).toBe('ab');
+  });
+
+  it('restituisce stringa vuota senza contenuto', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}'));
+    await expect(verifyModel('anthropic', 'k', 'm')).rejects.toThrow('alcuna risposta');
+  });
+
+  it("propaga il messaggio d'errore dell'API", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { message: 'invalid x-api-key' } }), { status: 401 })
+    );
+    await expect(refineEmail({ ...refineBase, provider: 'anthropic' })).rejects.toThrow(
+      'invalid x-api-key'
+    );
+  });
+
+  it('usa un messaggio generico se il corpo di errore non è leggibile', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('non json', { status: 529 }));
+    await expect(refineEmail({ ...refineBase, provider: 'anthropic' })).rejects.toThrow(
+      "Anthropic ha restituito l'errore 529."
+    );
+  });
+
+  it('generateTitle usa "Nuova conversazione" con risposta vuota', async () => {
+    fetchMock.mockResolvedValueOnce(anthropicReply(''));
+    expect(await generateTitle('c', 'd', 'anthropic', 'k', 'm')).toBe('Nuova conversazione');
+  });
+});
+
 describe('estrazione del contenuto LM Studio', () => {
   it.each([
     [{ output: [{ content: 'primo' }] }, 'primo'],
@@ -153,11 +209,12 @@ describe('estrazione del contenuto LM Studio', () => {
   });
 });
 
-const providers: Provider[] = ['openai', 'gemini', 'lmstudio'];
+const providers: Provider[] = ['openai', 'gemini', 'anthropic', 'lmstudio'];
 
 const mockReply = (provider: Provider, text: string) => {
   if (provider === 'openai') mocks.create.mockResolvedValueOnce(openAiReply(text));
   else if (provider === 'gemini') mocks.generateContent.mockResolvedValueOnce(geminiReply(text));
+  else if (provider === 'anthropic') fetchMock.mockResolvedValueOnce(anthropicReply(text));
   else fetchMock.mockResolvedValueOnce(lmReply({ output: text }));
 };
 

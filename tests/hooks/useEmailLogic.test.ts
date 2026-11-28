@@ -150,6 +150,19 @@ describe('useEmailLogic', () => {
       expect(result.current.isWriting).toBe(false);
     });
 
+    it('non rigenera l oggetto già presente né scrivendo né rigenerando', async () => {
+      vi.mocked(writeEmail).mockResolvedValue('W');
+      const { result } = setup({
+        writeInstructions: 'x',
+        generateSubject: true,
+        subject: 'Esistente',
+        resultSource: 'write',
+      });
+      await act(() => result.current.handleWrite());
+      await act(() => result.current.handleRegenerate());
+      expect(generateSubject).not.toHaveBeenCalled();
+    });
+
     it('gestisce gli errori di scrittura', async () => {
       vi.mocked(writeEmail).mockRejectedValueOnce(new Error('ko'));
       const first = setup({ writeInstructions: 'x' });
