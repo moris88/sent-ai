@@ -27,6 +27,24 @@ describe('PrivacyNotice', () => {
     expect(screen.queryByText('456ad09f-86b3')).not.toBeInTheDocument();
   });
 
+  it('mostra il testo inviato in un accordion chiuso di default e lo apre al click', () => {
+    const { container } = render(<PrivacyNotice />);
+    act(() =>
+      notifyRedactions({
+        summary: { EMAIL: 1 },
+        sentFields: [{ field: 'draft', text: 'Scrivi a [EMAIL_1]' }],
+      })
+    );
+
+    const details = container.querySelector('details');
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute('open');
+    expect(container.querySelector('pre')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Testo inviato all'AI (Bozza):"));
+    expect(details).toHaveAttribute('open');
+  });
+
   it('chiude l avviso con il pulsante dedicato', () => {
     render(<PrivacyNotice />);
 

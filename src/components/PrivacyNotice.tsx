@@ -1,4 +1,4 @@
-import { ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type RedactionEvent, subscribeToRedactions } from '../utils/redact';
 
@@ -47,12 +47,18 @@ export const PrivacyNotice = () => {
           qui sotto è quello inviato, cioè con i segnaposto. Nomi di persona e dati non
           riconoscibili dalle regole non vengono oscurati.
         </p>
-        <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-          Testo inviato all'AI ({FIELD_LABELS[shown.field] ?? shown.field}):
-        </p>
-        <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-xs p-2 rounded-md bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200">
-          {shown.text}
-        </pre>
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md text-xs font-semibold text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white [&::-webkit-details-marker]:hidden">
+            <span>Testo inviato all'AI ({FIELD_LABELS[shown.field] ?? shown.field}):</span>
+            <ChevronDown
+              className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap wrap-break-word text-xs p-2 rounded-md bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200">
+            {shown.text}
+          </pre>
+        </details>
       </div>
       <button
         type="button"

@@ -84,6 +84,14 @@ describe('refineEmail', () => {
     expect(content).toContain('<additional_prompt>extra</additional_prompt>');
   });
 
+  it("chiede di non scrivere l'oggetto e di usare i segnaposto come valori reali", async () => {
+    mocks.create.mockResolvedValueOnce(openAiReply('ok'));
+    await refineEmail({ ...refineBase, provider: 'openai' });
+    const content = String(mocks.create.mock.calls[0][0].messages[0].content);
+    expect(content).toContain('Do NOT write the email subject');
+    expect(content).toContain('as if they were the real values');
+  });
+
   it('usa Gemini come predefinito', async () => {
     mocks.generateContent.mockResolvedValueOnce(geminiReply('Gemini'));
     expect(await refineEmail({ ...refineBase, provider: 'gemini' })).toBe('Gemini');

@@ -126,6 +126,38 @@ describe('EmailEditor - risultato e invio', () => {
     expect(location.href).toBe('');
   });
 
+  it('avvisa se ci sono segnaposto e permette di tornare a modificare', () => {
+    const props = makeProps({
+      draft: { draft: 'Gentile [Nome], scrivimi a [EMAIL_1]', subject: 'Ogg' },
+    });
+    render(<EmailEditor {...props} />);
+    fireEvent.click(screen.getByText('Invia Email'));
+    fireEvent.click(screen.getByText('Apri client email'));
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Segnaposto ancora presenti');
+    expect(dialog).toHaveTextContent('[Nome]');
+    expect(dialog).toHaveTextContent('[EMAIL_1]');
+    expect(location.href).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Torna a modificare' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(location.href).toBe('');
+    expect(screen.getByText('Apri client email')).toBeInTheDocument();
+  });
+
+  it('con segnaposto invia comunque dopo la conferma', () => {
+    const props = makeProps({ draft: { draft: 'Gentile [Nome]', subject: 'Ogg' } });
+    render(<EmailEditor {...props} />);
+    fireEvent.click(screen.getByText('Invia Email'));
+    fireEvent.click(screen.getByText('Apri client email'));
+    fireEvent.click(screen.getByRole('button', { name: 'Invia comunque' }));
+
+    expect(location.href).toMatch(/^mailto:\?/);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Apri client email')).not.toBeInTheDocument();
+  });
+
   it('chiude il modulo di invio in tutti i modi previsti', () => {
     const { container } = render(<EmailEditor {...makeProps()} />);
     fireEvent.click(screen.getByText('Invia Email'));

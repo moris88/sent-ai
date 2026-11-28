@@ -15,6 +15,11 @@ const languageName = (id: string): string =>
 const MARKDOWN_OUTPUT_RULE =
   'Format the email as Markdown: use **bold** for emphasis where useful, "-" bullet lists and numbered lists when they help, and plain paragraphs otherwise. Do not wrap the output in a code block.';
 
+// L'oggetto ha un suo pulsante dedicato. I segnaposto (es. [EMAIL_1], [TELEFONO_1]) sono dati reali oscurati
+// dall'app: vanno mantenuti identici e usati nel testo come se fossero i valori veri.
+const REFINE_EXTRA_RULES =
+  'Do NOT write the email subject: output only the body of the email, without any "Subject:" or "Oggetto:" line. The text may contain placeholders in square brackets such as [EMAIL_1] or [TELEFONO_1]: they stand for real data. Never remove, rewrite or comment on them: keep them exactly as written and use them in the email as if they were the real values.';
+
 const completePrompt = (
   provider: Provider,
   apiKey: string,
@@ -57,8 +62,10 @@ const refineEmailImpl = async (options: RefineOptions): Promise<string> => {
   ${opts.prompt ? `<additional_prompt>${opts.prompt}</additional_prompt>` : ''}
 
   ${MARKDOWN_OUTPUT_RULE}
+  ${REFINE_EXTRA_RULES}
   Write ONLY the email text in ${languageName(opts.language)}.`;
 
+  console.log(prompt);
   return completePrompt(
     provider,
     apiKey,

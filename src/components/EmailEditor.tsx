@@ -17,6 +17,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  TriangleAlert,
   Wand2,
   X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import type { EmailDraft } from '../types';
 import { type CheckIssue, type CheckSeverity, runLocalChecks } from '../utils/draftChecks';
 import { markdownToPlainText } from '../utils/markdown';
 import { extractTextFromPDF } from '../utils/pdf';
+import { findPlaceholders } from '../utils/placeholders';
 import { MarkdownContent } from './MarkdownContent';
 import { MarkdownEditor } from './MarkdownEditor';
 import { PrivacyNotice } from './PrivacyNotice';
@@ -131,6 +133,8 @@ export const EmailEditor = ({
   const [sendSubject, setSendSubject] = useState('');
   const [sendBody, setSendBody] = useState('');
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
+  // Segnaposto trovati nell'email in invio: se presenti, chiede conferma prima di aprire il client di posta.
+  const [pendingPlaceholders, setPendingPlaceholders] = useState<string[]>([]);
   const [toRecipients, setToRecipients] = useState<string[]>([]);
   const [ccRecipients, setCcRecipients] = useState<string[]>([]);
   const [toInput, setToInput] = useState('');
@@ -207,7 +211,7 @@ export const EmailEditor = ({
     }
   };
 
-  const handleSendEmail = () => {
+  const handleSendEmail = (skipPlaceholderCheck = false) => {
     const pendingTo = normalizeRecipients(toInput);
     const pendingCc = normalizeRecipients(ccInput);
     const allTo = [
@@ -229,6 +233,14 @@ export const EmailEditor = ({
       alert("L'oggetto dell'email non può essere vuoto.");
       return;
     }
+    if (!skipPlaceholderCheck) {
+      const placeholders = findPlaceholders(`${sendSubject}\n${emailBody}`);
+      if (placeholders.length > 0) {
+        setPendingPlaceholders(placeholders);
+        return;
+      }
+    }
+    setPendingPlaceholders([]);
 
     // mailto (RFC 6068) richiede %20 per gli spazi: URLSearchParams userebbe '+',
     // che i client di posta mostrano letteralmente.
@@ -392,7 +404,7 @@ export const EmailEditor = ({
   };
 
   const classNameButton =
-    'cursor-pointer text-xs bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-600 p-2 md:px-2 md:py-1 rounded shadow-sm flex items-center gap-1';
+    'cursor-pointer text-xs bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 enabled:hover:bg-primary-50 enabled:hover:border-primary-300 enabled:hover:text-primary-700 dark:enabled:hover:bg-primary-900/40 dark:enabled:hover:border-primary-700 dark:enabled:hover:text-primary-300 transition-colors p-2 md:px-2 md:py-1 rounded shadow-sm flex items-center gap-1';
 
   return (
     <div className="flex-1 md:p-4 p-2 w-full overflow-y-auto">
@@ -1220,6 +1232,69 @@ export const EmailEditor = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {pendingPlaceholders.length > 0 && (
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/50 p-4"
+          role="presentation"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-800 border border-primary-200 dark:border-primary-900 shadow-2xl p-5 space-y-4"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="placeholder-modal-title"
+            aria-describedby="placeholder-modal-description"
+          >
+            <div className="flex items-start gap-3">
+              <TriangleAlert
+                className="w-6 h-6 shrink-0 text-primary-600 dark:text-primary-400"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <h2
+                  id="placeholder-modal-title"
+                  className="text-lg font-bold text-slate-900 dark:text-white"
+                >
+                  Segnaposto ancora presenti
+                </h2>
+                <p
+                  id="placeholder-modal-description"
+                  className="mt-2 text-sm text-slate-700 dark:text-slate-200"
+                >
+                  L&apos;email contiene dei segnaposto da sostituire con i valori reali prima
+                  dell&apos;invio:
+                </p>
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {pendingPlaceholders.map((placeholder) => (
+                    <li
+                      key={placeholder}
+                      className="rounded-md bg-primary-100 dark:bg-primary-900/40 px-2 py-0.5 text-xs font-mono text-primary-900 dark:text-primary-200"
+                    >
+                      {placeholder}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingPlaceholders([])}
+                className="cursor-pointer rounded-lg border border-slate-200 dark:border-slate-600 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+              >
+                Torna a modificare
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSendEmail(true)}
+                className="cursor-pointer rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
+              >
+                Invia comunque
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
